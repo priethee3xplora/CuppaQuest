@@ -201,6 +201,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   }
 }
 
+// 1. Primary: Strict OpenStreetMap POI query (ONLY actual cafes & coffee shops)
 async function fetchFromOverpass(lat, lng) {
   const query = `
     [out:json][timeout:12];
@@ -208,6 +209,7 @@ async function fetchFromOverpass(lat, lng) {
       node["amenity"="cafe"](around:6000,${lat},${lng});
       way["amenity"="cafe"](around:6000,${lat},${lng});
       node["shop"="coffee"](around:6000,${lat},${lng});
+      way["shop"="coffee"](around:6000,${lat},${lng});
     );
     out center;
   `;
@@ -247,7 +249,7 @@ async function fetchFromOverpass(lat, lng) {
                 tags["addr:street"] ||
                 tags["addr:suburb"] ||
                 tags.cuisine ||
-                "OpenStreetMap Cafe",
+                "Verified Cafe",
               hours: tags.opening_hours || "",
             };
           })
@@ -261,27 +263,41 @@ async function fetchFromOverpass(lat, lng) {
   return [];
 }
 
-async function fetchFromNominatim(lat, lng) {
+// 2. Backup: Nominatim filtered STRICTLY to OSM amenity=cafe / shop=coffee POIs
+async function fetchStrictNominatimCafes(lat, lng) {
   const delta = 0.06;
   const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=cafe&viewbox=${encodeURIComponent(
+  const url = `https://nominatim.openstreetmap.org/search?format=json&amenity=cafe&viewbox=${encodeURIComponent(
     viewbox
-  )}&bounded=1&limit=30`;
+  )}&bounded=1&limit=30&addressdetails=1`;
 
   try {
     const response = await fetchWithTimeout(url, {}, 8000);
     if (!response.ok) return [];
 
     const results = await response.json();
-    return results.map((place) => ({
-      name: place.display_name.split(",")[0],
-      lat: parseFloat(place.lat),
-      lng: parseFloat(place.lon),
-      street:
-        place.display_name.split(",").slice(1, 3).join(",").trim() ||
-        "Nearby area",
-      hours: "",
-    }));
+    return results
+      .filter(
+        (place) =>
+          (place.class === "amenity" && place.type === "cafe") ||
+          (place.class === "shop" && place.type === "coffee")
+      )
+      .map((place) => {
+        const addr = place.address || {};
+        const name =
+          place.name ||
+          addr.cafe ||
+          addr.amenity ||
+          place.display_name.split(",")[0];
+        return {
+          name,
+          lat: parseFloat(place.lat),
+          lng: parseFloat(place.lon),
+          street: addr.road || addr.suburb || "Verified Cafe",
+          hours: "",
+        };
+      })
+      .filter((c) => c.name);
   } catch (err) {
     return [];
   }
@@ -301,19 +317,19 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
 }
 
 async function loadNearbyCafes(lat, lng) {
-  setStatus("Finding real nearby cafes...");
+  setStatus("Searching verified cafes...");
 
   let cafes = await fetchFromOverpass(lat, lng);
 
   if (cafes.length === 0) {
-    cafes = await fetchFromNominatim(lat, lng);
+    cafes = await fetchStrictNominatimCafes(lat, lng);
   }
 
   // Deduplicate by cafe name + approximate coordinate
   const seen = new Set();
   cafes = cafes
     .filter((cafe) => {
-      const key = `${cafe.name.toLowerCase()}-${cafe.lat.toFixed(3)}`;
+      const key = `${cafe.name.toLowerCase().trim()}-${cafe.lat.toFixed(3)}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -325,12 +341,12 @@ async function loadNearbyCafes(lat, lng) {
     .sort((a, b) => a.distance - b.distance);
 
   if (cafes.length === 0) {
-    setStatus("No cafes mapped in this exact spot.");
+    setStatus("0 cafes mapped here. Try Rosebank, Sandton, or Melville.");
     renderEmptyState();
     return;
   }
 
-  setStatus(`Found ${cafes.length} real cafes nearby`);
+  setStatus(`Found ${cafes.length} verified cafes nearby`);
   renderCafes(cafes);
 }
 
@@ -339,8 +355,8 @@ function renderEmptyState() {
   markersLayer.clearLayers();
   cafeList.innerHTML = `
     <li class="empty-state">
-      <strong>No live cafes found in this exact area.</strong><br>
-      Pan the map to a nearby shopping center or search a suburb (such as Rosebank, Melville, or Glenvista) and click <strong>Scan Map View</strong>.
+      <strong>No cafes mapped in OpenStreetMap for this exact spot.</strong><br>
+      OpenStreetMap relies on community tags—residential areas often have zero tagged cafes. Try searching <strong>Rosebank</strong>, <strong>Melville</strong>, <strong>Sandton</strong>, or <strong>Glenvista</strong> to see real cafes.
     </li>
   `;
 }
