@@ -189,6 +189,17 @@ body {
   border-left: 5px solid var(--burgundy);
 }
 
+.empty-state {
+  background-color: #fffdf7;
+  border: 1.5px dashed var(--auburn);
+  border-radius: 10px;
+  padding: 18px;
+  text-align: center;
+  color: var(--espresso);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
 .card-header {
   display: flex;
   justify-content: space-between;

@@ -3,6 +3,7 @@ let markersLayer;
 let tileLayer;
 let userMarker = null;
 
+// Default center: Johannesburg
 const DEFAULT_COORDS = { lat: -26.2041, lng: 28.0473 };
 
 const OVERPASS_ENDPOINTS = [
@@ -40,9 +41,21 @@ function initApp() {
   L.control.zoom({ position: "topright" }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
 
+  const fallbackTileUrl =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+        <rect width="256" height="256" fill="#F5F5DC"/>
+        <path d="M 128 0 V 256 M 0 128 H 256" stroke="#FFE4C4" stroke-width="2"/>
+        <rect x="16" y="16" width="96" height="96" fill="#fffdf7" stroke="#3B2A25" stroke-opacity="0.15"/>
+        <rect x="144" y="144" width="96" height="96" fill="#fffdf7" stroke="#3B2A25" stroke-opacity="0.15"/>
+      </svg>
+    `);
+
   tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap contributors",
     maxZoom: 19,
+    errorTileUrl: fallbackTileUrl,
   });
 
   let swappedToHot = false;
@@ -53,6 +66,7 @@ function initApp() {
       L.tileLayer("https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors, HOT",
         maxZoom: 19,
+        errorTileUrl: fallbackTileUrl,
       }).addTo(map);
     }
   });
@@ -177,7 +191,7 @@ async function searchLocationByName(placeName) {
   }
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 7000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -189,10 +203,11 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 7000) {
 
 async function fetchFromOverpass(lat, lng) {
   const query = `
-    [out:json][timeout:10];
+    [out:json][timeout:12];
     (
       node["amenity"="cafe"](around:6000,${lat},${lng});
       way["amenity"="cafe"](around:6000,${lat},${lng});
+      node["shop"="coffee"](around:6000,${lat},${lng});
     );
     out center;
   `;
@@ -208,7 +223,7 @@ async function fetchFromOverpass(lat, lng) {
           },
           body: `data=${encodeURIComponent(query)}`,
         },
-        7000
+        8000
       );
 
       if (!response.ok) continue;
@@ -222,15 +237,17 @@ async function fetchFromOverpass(lat, lng) {
             if (!itemLat || !itemLng) return null;
 
             const tags = item.tags || {};
+            if (!tags.name) return null;
+
             return {
-              name: tags.name || "Local Coffee Spot",
+              name: tags.name,
               lat: itemLat,
               lng: itemLng,
               street:
                 tags["addr:street"] ||
                 tags["addr:suburb"] ||
                 tags.cuisine ||
-                "Nearby cafe",
+                "OpenStreetMap Cafe",
               hours: tags.opening_hours || "",
             };
           })
@@ -247,17 +264,17 @@ async function fetchFromOverpass(lat, lng) {
 async function fetchFromNominatim(lat, lng) {
   const delta = 0.06;
   const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=coffee&viewbox=${encodeURIComponent(
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=cafe&viewbox=${encodeURIComponent(
     viewbox
-  )}&bounded=1&limit=25`;
+  )}&bounded=1&limit=30`;
 
   try {
-    const response = await fetchWithTimeout(url, {}, 7000);
+    const response = await fetchWithTimeout(url, {}, 8000);
     if (!response.ok) return [];
 
     const results = await response.json();
     return results.map((place) => ({
-      name: place.display_name.split(",")[0] || "Local Cafe",
+      name: place.display_name.split(",")[0],
       lat: parseFloat(place.lat),
       lng: parseFloat(place.lon),
       street:
@@ -268,32 +285,6 @@ async function fetchFromNominatim(lat, lng) {
   } catch (err) {
     return [];
   }
-}
-
-function getFallbackCafes(lat, lng) {
-  return [
-    {
-      name: "The Velvet Bean Roastery",
-      lat: lat + 0.005,
-      lng: lng + 0.006,
-      street: "Heritage Corner",
-      hours: "07:00 - 17:00",
-    },
-    {
-      name: "Burgundy Cup Espresso Bar",
-      lat: lat - 0.004,
-      lng: lng + 0.004,
-      street: "Old Station Square",
-      hours: "06:30 - 16:30",
-    },
-    {
-      name: "Crumb and Crema Bakery",
-      lat: lat + 0.003,
-      lng: lng - 0.005,
-      street: "Oak Avenue",
-      hours: "07:30 - 18:00",
-    },
-  ];
 }
 
 function getDistanceKm(lat1, lon1, lat2, lon2) {
@@ -310,7 +301,7 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
 }
 
 async function loadNearbyCafes(lat, lng) {
-  setStatus("Finding nearby cafes...");
+  setStatus("Finding real nearby cafes...");
 
   let cafes = await fetchFromOverpass(lat, lng);
 
@@ -318,26 +309,40 @@ async function loadNearbyCafes(lat, lng) {
     cafes = await fetchFromNominatim(lat, lng);
   }
 
-  let isSample = false;
-  if (cafes.length === 0) {
-    cafes = getFallbackCafes(lat, lng);
-    isSample = true;
-  }
-
+  // Deduplicate by cafe name + approximate coordinate
+  const seen = new Set();
   cafes = cafes
+    .filter((cafe) => {
+      const key = `${cafe.name.toLowerCase()}-${cafe.lat.toFixed(3)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map((cafe) => ({
       ...cafe,
       distance: getDistanceKm(lat, lng, cafe.lat, cafe.lng),
     }))
     .sort((a, b) => a.distance - b.distance);
 
-  setStatus(
-    isSample
-      ? "Sample cafes shown (try searching Rosebank or Melville)"
-      : `Found ${cafes.length} cafes nearby`
-  );
+  if (cafes.length === 0) {
+    setStatus("No cafes mapped in this exact spot.");
+    renderEmptyState();
+    return;
+  }
 
+  setStatus(`Found ${cafes.length} real cafes nearby`);
   renderCafes(cafes);
+}
+
+function renderEmptyState() {
+  const cafeList = document.getElementById("cafe-list");
+  markersLayer.clearLayers();
+  cafeList.innerHTML = `
+    <li class="empty-state">
+      <strong>No live cafes found in this exact area.</strong><br>
+      Pan the map to a nearby shopping center or search a suburb (such as Rosebank, Melville, or Glenvista) and click <strong>Scan Map View</strong>.
+    </li>
+  `;
 }
 
 function renderCafes(cafes) {

@@ -1,13 +1,13 @@
-# CuppaQuest (v1.2)
+# CuppaQuest (v1.3)
 
-CuppaQuest is a lightweight, real-time cafe finder web application built with vanilla JavaScript. It detects a user's current location, searches neighborhoods by name, and fetches nearby coffee shops using free, open-source mapping tools with no API keys or billing accounts required.
+CuppaQuest is a lightweight, real-time cafe finder web application built with vanilla JavaScript. It detects a user's current location, searches neighborhoods by name, and fetches real coffee shops from OpenStreetMap using free, open-source mapping tools with no API keys or billing accounts required.
 
 ---
 
-## Features (Version 1.2)
+## Features (Version 1.3)
 * Real-Time Geolocation with Timeout Protection: Automatically detects GPS coordinates via the browser's Geolocation API and falls back cleanly within 4 seconds if permissions are blocked or delayed.
 * Suburb and City Search: Search any neighborhood or city using OpenStreetMap Nominatim geocoding, or pan the map and click Scan Map View.
-* Live Cafe Discovery: Queries multiple OpenStreetMap Overpass mirrors in real time, calculates Haversine distances in kilometers, and sorts cafes closest-first.
+* Real Cafe Discovery: Queries multiple OpenStreetMap Overpass mirrors and Nominatim in real time, deduplicates entries, calculates Haversine distances in kilometers, and sorts cafes closest-first.
 * Mobile Responsive View Switcher: Includes a floating List and Map switcher on mobile viewports alongside a full side-by-side layout on desktop.
 * Vintage Cafe UI: Styled with a custom burgundy, cream, bisque, auburn, and dark espresso palette.
 
