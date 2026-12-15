@@ -1,0 +1,339 @@
+:root {
+  --burgundy: #800020;
+  --cream: #F5F5DC;
+  --auburn: #A52A2A;
+  --bisque: #FFE4C4;
+  --espresso: #3B2A25;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  width: 100%;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--espresso);
+  background-color: var(--cream);
+}
+
+.app-container {
+  display: flex;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 390px;
+  max-width: 100%;
+  height: 100%;
+  background-color: var(--cream);
+  border-right: 2px solid var(--espresso);
+  display: flex;
+  flex-direction: column;
+  z-index: 500;
+  box-shadow: 4px 0 18px rgba(59, 42, 37, 0.14);
+}
+
+.brand-header {
+  background: linear-gradient(150deg, var(--burgundy) 0%, #5c0017 100%);
+  color: var(--cream);
+  padding: 18px 18px 16px;
+  border-bottom: 2px solid var(--espresso);
+}
+
+.brand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.brand-header h1 {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.7rem;
+  color: var(--cream);
+}
+
+.version-pill {
+  background-color: var(--bisque);
+  color: var(--burgundy);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--espresso);
+}
+
+#status-text {
+  font-size: 0.82rem;
+  color: var(--bisque);
+  margin-bottom: 12px;
+  min-height: 18px;
+}
+
+.search-box {
+  display: flex;
+  gap: 8px;
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid var(--espresso);
+  background-color: var(--cream);
+  color: var(--espresso);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.search-box input:focus {
+  background-color: #fffdf7;
+}
+
+.search-box button {
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1.5px solid var(--espresso);
+  background-color: var(--bisque);
+  color: var(--burgundy);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.search-box button:hover {
+  background-color: #ffd3a3;
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  background-color: var(--bisque);
+  border-bottom: 1.5px solid rgba(59, 42, 37, 0.25);
+}
+
+.tool-btn {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--espresso);
+  background-color: var(--cream);
+  color: var(--espresso);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tool-btn:hover {
+  background-color: #fffef9;
+}
+
+.tool-btn.primary {
+  background-color: var(--auburn);
+  color: var(--cream);
+}
+
+.tool-btn.primary:hover {
+  background-color: var(--burgundy);
+}
+
+.cafe-list {
+  list-style: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  flex: 1;
+  padding: 12px 14px 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cafe-list::-webkit-scrollbar {
+  width: 7px;
+}
+
+.cafe-list::-webkit-scrollbar-track {
+  background: var(--cream);
+}
+
+.cafe-list::-webkit-scrollbar-thumb {
+  background: var(--auburn);
+  border-radius: 4px;
+}
+
+.cafe-card {
+  background-color: #fffdf7;
+  border: 1.5px solid rgba(59, 42, 37, 0.25);
+  border-left: 5px solid var(--auburn);
+  border-radius: 10px;
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.cafe-card:hover,
+.cafe-card.active {
+  background-color: var(--bisque);
+  border-color: var(--espresso);
+  border-left: 5px solid var(--burgundy);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.cafe-card h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--espresso);
+}
+
+.distance-tag {
+  background-color: var(--cream);
+  color: var(--burgundy);
+  border: 1px solid var(--auburn);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.cafe-street {
+  font-size: 0.82rem;
+  color: var(--espresso);
+  opacity: 0.85;
+  margin-bottom: 6px;
+}
+
+.badge-hours {
+  display: inline-block;
+  background-color: var(--burgundy);
+  color: var(--cream);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+
+/* Map Area */
+#map {
+  flex: 1;
+  height: 100%;
+  width: 100%;
+  background-color: var(--bisque);
+}
+
+.leaflet-tile-pane {
+  filter: sepia(16%) saturate(92%) brightness(98%);
+}
+
+.leaflet-popup-content-wrapper {
+  background-color: var(--cream);
+  color: var(--espresso);
+  border: 2px solid var(--espresso);
+  border-radius: 10px;
+}
+
+.leaflet-popup-tip {
+  background-color: var(--cream);
+  border: 1px solid var(--espresso);
+}
+
+.popup-title {
+  font-family: "Playfair Display", Georgia, serif;
+  color: var(--burgundy);
+  font-size: 1.02rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.popup-meta {
+  font-size: 0.82rem;
+  color: var(--espresso);
+}
+
+/* Mobile Switcher Bar (hidden on desktop) */
+.mobile-toggle {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .app-container {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    height: 100dvh;
+    border-right: none;
+    box-shadow: none;
+  }
+
+  #map {
+    width: 100%;
+    height: 100dvh;
+  }
+
+  body.view-map .sidebar {
+    display: none;
+  }
+
+  body.view-map #map {
+    display: block;
+  }
+
+  body.view-list .sidebar {
+    display: flex;
+  }
+
+  body.view-list #map {
+    display: none;
+  }
+
+  .mobile-toggle {
+    display: flex;
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    background-color: var(--espresso);
+    padding: 5px;
+    border-radius: 999px;
+    border: 2px solid var(--bisque);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    gap: 4px;
+  }
+
+  .mobile-toggle button {
+    border: none;
+    background: transparent;
+    color: var(--cream);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .mobile-toggle button.active {
+    background-color: var(--burgundy);
+    color: var(--bisque);
+  }
+}

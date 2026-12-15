@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>CuppaQuest | Cafe Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="view-list">
+
+  <div class="app-container">
+    <aside class="sidebar">
+      <header class="brand-header">
+        <div class="brand-top">
+          <h1>CuppaQuest</h1>
+        
+        </div>
+        <p id="status-text">Starting up...</p>
+
+        <form id="search-form" class="search-box">
+          <input
+            type="text"
+            id="area-input"
+            placeholder="Search suburb or city..."
+            autocomplete="off"
+          />
+          <button type="submit">Go</button>
+        </form>
+      </header>
+
+      <div class="toolbar">
+        <button id="locate-btn" type="button" class="tool-btn">Use My GPS</button>
+        <button id="scan-area-btn" type="button" class="tool-btn primary">Scan Map View</button>
+      </div>
+
+      <ul id="cafe-list" class="cafe-list"></ul>
+    </aside>
+
+    <main id="map"></main>
+
+    <div class="mobile-toggle" role="tablist" aria-label="Mobile view switch">
+      <button id="show-list-btn" type="button" class="active">List</button>
+      <button id="show-map-btn" type="button">Map</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
