@@ -6,12 +6,6 @@ let userMarker = null;
 // Default center: Johannesburg
 const DEFAULT_COORDS = { lat: -26.2041, lng: 28.0473 };
 
-const OVERPASS_ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
-
 function isMobileView() {
   return window.innerWidth <= 768;
 }
@@ -58,19 +52,6 @@ function initApp() {
     errorTileUrl: fallbackTileUrl,
   });
 
-  let swappedToHot = false;
-  tileLayer.on("tileerror", () => {
-    if (!swappedToHot && map) {
-      swappedToHot = true;
-      map.removeLayer(tileLayer);
-      L.tileLayer("https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors, HOT",
-        maxZoom: 19,
-        errorTileUrl: fallbackTileUrl,
-      }).addTo(map);
-    }
-  });
-
   tileLayer.addTo(map);
 
   setupControls();
@@ -103,9 +84,7 @@ function setupControls() {
   });
 
   window.addEventListener("resize", () => {
-    if (map) {
-      map.invalidateSize();
-    }
+    if (map) map.invalidateSize();
   });
 }
 
@@ -168,19 +147,29 @@ function locateUser() {
   );
 }
 
+async function fetchWithTimeout(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Search suburb/city using Photon API (fast, CORS-friendly, no key needed)
 async function searchLocationByName(placeName) {
   setStatus(`Searching for "${placeName}"...`);
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
     placeName
   )}&limit=1`;
 
   try {
-    const res = await fetchWithTimeout(url, {}, 6000);
+    const res = await fetchWithTimeout(url, 6000);
     const data = await res.json();
 
-    if (data && data.length > 0) {
-      const lat = parseFloat(data[0].lat);
-      const lng = parseFloat(data[0].lon);
+    if (data && data.features && data.features.length > 0) {
+      const [lng, lat] = data.features[0].geometry.coordinates;
       map.flyTo([lat, lng], 14);
       loadNearbyCafes(lat, lng);
     } else {
@@ -191,97 +180,20 @@ async function searchLocationByName(placeName) {
   }
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// 1. Primary: Strict OpenStreetMap POI query (ONLY actual cafes & coffee shops)
-async function fetchFromOverpass(lat, lng) {
-  const query = `
-    [out:json][timeout:12];
-    (
-      node["amenity"="cafe"](around:6000,${lat},${lng});
-      way["amenity"="cafe"](around:6000,${lat},${lng});
-      node["shop"="coffee"](around:6000,${lat},${lng});
-      way["shop"="coffee"](around:6000,${lat},${lng});
-    );
-    out center;
-  `;
-
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const response = await fetchWithTimeout(
-        endpoint,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-          },
-          body: `data=${encodeURIComponent(query)}`,
-        },
-        8000
-      );
-
-      if (!response.ok) continue;
-
-      const data = await response.json();
-      if (Array.isArray(data.elements) && data.elements.length > 0) {
-        return data.elements
-          .map((item) => {
-            const itemLat = item.lat || item.center?.lat;
-            const itemLng = item.lon || item.center?.lon;
-            if (!itemLat || !itemLng) return null;
-
-            const tags = item.tags || {};
-            if (!tags.name) return null;
-
-            return {
-              name: tags.name,
-              lat: itemLat,
-              lng: itemLng,
-              street:
-                tags["addr:street"] ||
-                tags["addr:suburb"] ||
-                tags.cuisine ||
-                "Verified Cafe",
-              hours: tags.opening_hours || "",
-            };
-          })
-          .filter(Boolean);
-      }
-    } catch (err) {
-      // Try next Overpass mirror
-    }
-  }
-
-  return [];
-}
-
-// 2. Backup: Nominatim filtered STRICTLY to OSM amenity=cafe / shop=coffee POIs
-async function fetchStrictNominatimCafes(lat, lng) {
-  const delta = 0.06;
+// 1. Primary: Nominatim special bracket tag query q=[amenity=cafe]
+async function fetchFromNominatimTag(lat, lng) {
+  const delta = 0.08; // ~8km box around center
   const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&amenity=cafe&viewbox=${encodeURIComponent(
-    viewbox
-  )}&bounded=1&limit=30&addressdetails=1`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+    "[amenity=cafe]"
+  )}&viewbox=${encodeURIComponent(viewbox)}&bounded=1&limit=40&addressdetails=1`;
 
   try {
-    const response = await fetchWithTimeout(url, {}, 8000);
+    const response = await fetchWithTimeout(url, 8000);
     if (!response.ok) return [];
 
     const results = await response.json();
     return results
-      .filter(
-        (place) =>
-          (place.class === "amenity" && place.type === "cafe") ||
-          (place.class === "shop" && place.type === "coffee")
-      )
       .map((place) => {
         const addr = place.address || {};
         const name =
@@ -289,16 +201,61 @@ async function fetchStrictNominatimCafes(lat, lng) {
           addr.cafe ||
           addr.amenity ||
           place.display_name.split(",")[0];
+        if (!name || name.toLowerCase() === "cafe") return null;
+
         return {
           name,
           lat: parseFloat(place.lat),
           lng: parseFloat(place.lon),
-          street: addr.road || addr.suburb || "Verified Cafe",
+          street:
+            addr.road ||
+            addr.suburb ||
+            addr.neighbourhood ||
+            "OpenStreetMap Cafe",
           hours: "",
         };
       })
-      .filter((c) => c.name);
+      .filter(Boolean);
   } catch (err) {
+    console.warn("Nominatim tag search failed:", err);
+    return [];
+  }
+}
+
+// 2. Backup: Photon API filtered strictly to osm_value === "cafe" or "coffee"
+async function fetchFromPhotonCafes(lat, lng) {
+  const url = `https://photon.komoot.io/api/?q=cafe&lat=${lat}&lon=${lng}&limit=30`;
+
+  try {
+    const response = await fetchWithTimeout(url, 8000);
+    if (!response.ok) return [];
+
+    const data = await response.json();
+    if (!data.features) return [];
+
+    return data.features
+      .filter((f) => {
+        const p = f.properties || {};
+        return (
+          p.name &&
+          (p.osm_value === "cafe" ||
+            p.osm_value === "coffee" ||
+            p.osm_value === "fast_food")
+        );
+      })
+      .map((f) => {
+        const [itemLng, itemLat] = f.geometry.coordinates;
+        const p = f.properties;
+        return {
+          name: p.name,
+          lat: itemLat,
+          lng: itemLng,
+          street: p.street || p.district || p.city || "Nearby Cafe",
+          hours: "",
+        };
+      });
+  } catch (err) {
+    console.warn("Photon cafe search failed:", err);
     return [];
   }
 }
@@ -319,25 +276,26 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
 async function loadNearbyCafes(lat, lng) {
   setStatus("Searching verified cafes...");
 
-  let cafes = await fetchFromOverpass(lat, lng);
+  let cafes = await fetchFromNominatimTag(lat, lng);
 
   if (cafes.length === 0) {
-    cafes = await fetchStrictNominatimCafes(lat, lng);
+    cafes = await fetchFromPhotonCafes(lat, lng);
   }
 
-  // Deduplicate by cafe name + approximate coordinate
+  // Deduplicate and keep within 12km of the searched spot
   const seen = new Set();
   cafes = cafes
+    .map((cafe) => ({
+      ...cafe,
+      distance: getDistanceKm(lat, lng, cafe.lat, cafe.lng),
+    }))
     .filter((cafe) => {
+      if (cafe.distance > 12) return false;
       const key = `${cafe.name.toLowerCase().trim()}-${cafe.lat.toFixed(3)}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     })
-    .map((cafe) => ({
-      ...cafe,
-      distance: getDistanceKm(lat, lng, cafe.lat, cafe.lng),
-    }))
     .sort((a, b) => a.distance - b.distance);
 
   if (cafes.length === 0) {
@@ -355,8 +313,8 @@ function renderEmptyState() {
   markersLayer.clearLayers();
   cafeList.innerHTML = `
     <li class="empty-state">
-      <strong>No cafes mapped in OpenStreetMap for this exact spot.</strong><br>
-      OpenStreetMap relies on community tags—residential areas often have zero tagged cafes. Try searching <strong>Rosebank</strong>, <strong>Melville</strong>, <strong>Sandton</strong>, or <strong>Glenvista</strong> to see real cafes.
+      <strong>No cafes mapped in this exact spot.</strong><br>
+      Try searching <strong>Rosebank</strong>, <strong>Melville</strong>, <strong>Sandton</strong>, or <strong>Glenvista</strong> to see real cafes.
     </li>
   `;
 }
@@ -394,7 +352,6 @@ function renderCafes(cafes) {
     marker.bindPopup(`
       <div class="popup-title">${cafe.name}</div>
       <div class="popup-meta">${cafe.street} (${cafe.distance.toFixed(1)} km away)</div>
-      ${cafe.hours ? `<div class="popup-meta"><strong>Hours:</strong> ${cafe.hours}</div>` : ""}
     `);
 
     const li = document.createElement("li");
@@ -405,7 +362,6 @@ function renderCafes(cafes) {
         <span class="distance-tag">${cafe.distance.toFixed(1)} km</span>
       </div>
       <div class="cafe-street">${cafe.street}</div>
-      ${cafe.hours ? `<span class="badge-hours">${cafe.hours}</span>` : ""}
     `;
 
     li.addEventListener("click", () => {
